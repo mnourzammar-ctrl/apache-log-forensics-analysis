@@ -203,12 +203,7 @@ apache-log-forensics-analysis/
     └── 05-evidence-found.png
 ```
 
-> Screenshot files are placeholders — replace them with your own captures from the lab session before publishing.
 
----
 
-## 👤 Author
 
-Documented and automated as part of hands-on cybersecurity/system-administration training.
-Connect with me on [nour zammar](www.linkedin.com/in/muhammad-nour-zammar-294667428) — feel free to update this link before publishing.
 
