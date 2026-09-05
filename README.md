@@ -210,5 +210,5 @@ apache-log-forensics-analysis/
 ## 👤 Author
 
 Documented and automated as part of hands-on cybersecurity/system-administration training.
-Connect with me on [www.linkedin.com/in/muhammad-nour-zammar-294667428](#) — feel free to update this link before publishing.
+Connect with me on [nour zammar](www.linkedin.com/in/muhammad-nour-zammar-294667428) — feel free to update this link before publishing.
 
