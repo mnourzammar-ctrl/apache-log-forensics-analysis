@@ -71,7 +71,7 @@ ls /var/log/apache2
 
 This revealed the active logs (`access.log`, `error.log`) alongside rotated copies (`access.log.1`, `access.log.2.gz` … `access.log.14.gz`).
 
-📸 `screenshots/01-log-directory-structure.png`
+📸 ![Log Directory Structure](screenshots/01-log-directory-structure.png)
 
 ### Step 2 — Attempt to read the active log
 
@@ -83,7 +83,7 @@ cat access.log
 
 The active `access.log` is owned by `root:adm`, and the `tryhachme` low-privilege user has no read access — a deliberate hardening measure, since access logs can contain sensitive request data.
 
-📸 `screenshots/02-permission-denied.png`
+📸 ![Log Directory Structure](screenshots/02-permission-denied.png)
 
 ### Step 3 — Attempt privilege escalation
 
@@ -105,7 +105,7 @@ su root
 
 Direct account switching to `root` was also not viable from this session.
 
-📸 `screenshots/03-sudo-not-permitted.png`
+📸 ![Log Directory Structure](screenshots/03-sudo-not-permitted.png)
 
 ### Step 4 — Confirm root SSH login is disabled
 
@@ -117,7 +117,7 @@ ssh root@<target-ip>
 
 This confirmed `PermitRootLogin no` is enforced in the target's SSH server configuration — a standard, recommended security control.
 
-📸 `screenshots/04-ssh-root-denied.png`
+📸 ![Log Directory Structure](screenshots/04-ssh-root-denied.png)
 
 ### Step 5 — Pivot to an accessible artifact
 
@@ -137,7 +137,7 @@ Reviewing the Apache Combined Log Format entries in `access.log.1` surfaced the 
 10.9.232.111 - - [.. ..] "GET /catsanddogs.jpg HTTP/1.1" 200 ...
 ```
 
-📸 `screenshots/05-evidence-found.png`
+📸 ![Log Directory Structure](05-evidence-found.png)
 
 ---
 
@@ -210,5 +210,5 @@ apache-log-forensics-analysis/
 ## 👤 Author
 
 Documented and automated as part of hands-on cybersecurity/system-administration training.
-Connect with me on [LinkedIn](#) — feel free to update this link before publishing.
+Connect with me on [www.linkedin.com/in/muhammad-nour-zammar-294667428](#) — feel free to update this link before publishing.
 
