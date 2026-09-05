@@ -137,7 +137,7 @@ Reviewing the Apache Combined Log Format entries in `access.log.1` surfaced the 
 10.9.232.111 - - [.. ..] "GET /catsanddogs.jpg HTTP/1.1" 200 ...
 ```
 
-📸 ![Log Directory Structure](05-evidence-found.png)
+📸 ![Log Directory Structure](screenshots/05-evidence-found.png)
 
 ---
 
