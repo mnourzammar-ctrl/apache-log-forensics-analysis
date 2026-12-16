@@ -1,209 +1,207 @@
-# Apache Log Forensics & Privilege-Boundary Investigation
+# Apache Access Log Investigation & Triage Script
 
-A hands-on Linux system administration and log-forensics exercise: identifying a specific visitor and the resource they accessed from Apache web server logs, while navigating real-world privilege restrictions (no `sudo`, no direct `root` login) on a remote lab host.
+Investigating Apache web server logs on a restricted Linux host to identify a visitor and the resource they requested, followed by a Bash script that turns the manual steps into a repeatable triage report.
 
-> Lab environment: TryHackMe — *Maintaining Your System: Logs*
-> Role simulated: Junior SOC Analyst / Linux System Administrator
-
----
-
-## 📌 Project Overview
-
-Web servers and operating systems generate large volumes of log data that must be reviewed for security monitoring, incident response, and troubleshooting. This project documents a complete, real investigation in which I had to:
-
-1. Locate and interpret Apache web server logs on a remote Ubuntu host.
-2. Work around restricted file permissions and a locked-down `sudo`/`root` configuration — a very common real-world constraint.
-3. Extract a specific piece of forensic evidence (visitor IP address and requested file) from an **archived, rotated** log file.
-4. Build a reusable Bash script to automate this kind of log analysis for future investigations.
-
-This is not a copy-pasted walkthrough — it documents the actual troubleshooting path, including the dead ends, because that reasoning process is what the exercise was designed to test.
+| | |
+|---|---|
+| **Lab** | TryHackMe: *Maintaining Your System: Logs* |
+| **Role practised** | Junior SOC Analyst |
+| **Skills** | Linux log locations, log rotation, file permissions, Apache log format, Bash (`awk`, `sort`, `uniq`, `grep`) |
+| **MITRE ATT&CK (detections in the script)** | T1110 Brute Force · T1595.003 Wordlist Scanning · T1190 Exploit Public-Facing Application |
 
 ---
 
-## 🎯 Objective
+## 1. Objective
 
-> Identify the IP address of the user who visited the target web server, and determine which file they accessed.
-
-**Result:**
+> Find the IP address of the client that visited the web server and the file it requested.
 
 | Finding | Value |
 |---|---|
-| Visitor IP address | `10.9.232.111` |
-| File accessed | `catsanddogs.jpg` |
+| Client IP address | `10.9.232.111` (private lab address) |
+| Requested file | `/catsanddogs.jpg` |
+| Evidence source | `/var/log/apache2/access.log.1` (rotated log) |
 
 ---
 
-## 🧠 Skills Demonstrated
-
-- Linux log file structure and the `/var/log` hierarchy
-- Understanding **log rotation** (`.log`, `.log.1`, `.log.N.gz`)
-- Apache `access.log` / `error.log` interpretation
-- Linux file permissions and ownership (`root:adm`)
-- Diagnosing restricted privilege escalation (`sudoers`, disabled `su`, `PermitRootLogin no`)
-- Remote system access via SSH
-- Log parsing and automation with `awk`, `sort`, `uniq -c`
-- Structured technical documentation of an investigation
-
----
-
-## 🖥️ Environment
+## 2. Environment
 
 | Component | Detail |
 |---|---|
-| Attacker/Analyst machine | Kali-based AttackBox |
-| Target machine | Ubuntu 20.04.6 LTS (`linux3`) |
-| Access method | SSH (`tryhackme` low-privilege user) |
-| Web server | Apache2 |
-| Other services observed | `fail2ban`, `UFW` |
+| Analyst machine | TryHackMe AttackBox |
+| Target | Ubuntu 20.04 (`linux3`), Apache2 |
+| Access | SSH as the low-privilege user `tryhackme` |
 
 ---
 
-## 🔍 Methodology
+## 3. Investigation
 
-### Step 1 — Understand the log directory structure
+### Step 1: Locate the logs
 
-Logs on Linux are centralized under `/var/log` and rotated automatically to avoid unbounded disk growth.
+Linux keeps most logs under `/var/log`. Apache writes to `/var/log/apache2/`, and `logrotate` regularly archives older entries.
 
 ```bash
 ls /var/log
 ls /var/log/apache2
 ```
 
-This revealed the active logs (`access.log`, `error.log`) alongside rotated copies (`access.log.1`, `access.log.2.gz` … `access.log.14.gz`).
+The folder contained the active logs (`access.log`, `error.log`) and rotated copies (`access.log.1`, `access.log.2.gz`, …).
 
-📸 ![Log Directory Structure](screenshots/01-log-directory-structure.png)
+![Contents of /var/log and /var/log/apache2](screenshots/01-log-directory-structure.png)
 
-### Step 2 — Attempt to read the active log
+### Step 2: Try to read the active log
 
 ```bash
 cat access.log
+# cat: access.log: Permission denied
 ```
 
-**Result:** `cat: access.log: Permission denied`
+The active log is owned by `root:adm`, so the `tryhackme` user cannot read it. Access logs contain IP addresses and request data, so restricting them is good practice.
 
-The active `access.log` is owned by `root:adm`, and the `tryhachme` low-privilege user has no read access — a deliberate hardening measure, since access logs can contain sensitive request data.
+![Permission denied when reading access.log](screenshots/02-permission-denied.png)
 
-📸 ![Log Directory Structure](screenshots/02-permission-denied.png)
+### Step 3: Verify the access level
 
-### Step 3 — Attempt privilege escalation
+Before going further, I checked which privileges the account had:
 
 ```bash
-head access.log
-tail access.log
 sudo cat access.log
-```
-
-**Result:** `tryhachme is not in the sudoers file. This incident will be reported.`
-
-The low-privilege account is intentionally excluded from `/etc/sudoers` on this host.
-
-```bash
+# tryhackme is not in the sudoers file. This incident will be reported.
 su root
-```
-
-**Result:** `su: Authentication failure`
-
-Direct account switching to `root` was also not viable from this session.
-
-📸 ![Log Directory Structure](screenshots/03-sudo-not-permitted.png)
-
-### Step 4 — Confirm root SSH login is disabled
-
-```bash
+# su: Authentication failure
 ssh root@<target-ip>
+# Permission denied, please try again.
 ```
 
-**Result:** `Permission denied, please try again.`
+The account has no `sudo` rights, and direct `root` login over SSH is disabled (`PermitRootLogin no`). Both are standard hardening controls. The investigation therefore had to work with the files this account is allowed to read.
 
-This confirmed `PermitRootLogin no` is enforced in the target's SSH server configuration — a standard, recommended security control.
+> **Note:** In a real SOC, an analyst does not try to bypass access controls. If the needed log is not readable, the correct step is to request access or ask the system owner for an export.
 
-📸 ![Log Directory Structure](screenshots/04-ssh-root-denied.png)
+![sudo is not permitted for the user](screenshots/03-sudo-not-permitted.png)
+![SSH login as root is denied](screenshots/04-ssh-root-denied.png)
 
-### Step 5 — Pivot to an accessible artifact
+### Step 4: Use the rotated log
 
-Since the **active** log was locked down but log rotation had already produced an **archived, unpacked copy** (`access.log.1`) with looser permissions, I read that file instead:
+The rotated file `access.log.1` was readable for this user:
 
 ```bash
-cat access.log.1
+cat /var/log/apache2/access.log.1
 ```
 
-This is a realistic technique: when the live log is protected, the previous rotation often still holds the needed evidence and may have different (looser) permissions inherited from an earlier rotation cycle.
+![Reading the rotated log access.log.1](screenshots/05-read-archived-log.png)
 
-### Step 6 — Extract the evidence
+### Step 5: Extract the evidence
 
-Reviewing the Apache Combined Log Format entries in `access.log.1` surfaced the visiting client's IP address and the exact resource requested:
-
-```
-10.9.232.111 - - [.. ..] "GET /catsanddogs.jpg HTTP/1.1" 200 ...
+```text
+10.9.232.111 - - [04/May/2021:18:18:16 +0000] "GET /catsanddogs.jpg HTTP/1.1" 200 51395 "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) ... Chrome/90.0.4430.93 Safari/537.36"
 ```
 
-📸 ![Log Directory Structure](screenshots/05-evidence-found.png)
+| Field | Value | Meaning |
+|---|---|---|
+| Client IP | `10.9.232.111` | Who sent the request |
+| Timestamp | `04/May/2021:18:18:16 +0000` | When (UTC) |
+| Request | `GET /catsanddogs.jpg` | What was requested |
+| Status | `200` | The server delivered the file |
+| Size | `51395` | Bytes sent |
+| User agent | Chrome 90 on Windows 10 | Client software |
+
+![Log entry with the client IP and requested file](screenshots/05-evidence-found.png)
 
 ---
 
-## 🤖 Automation: `analyze_logs.sh`
+## 4. Automation: `analyze_logs.sh`
 
-To turn this one-off investigation into a repeatable tool, I wrote a Bash script that parses any Apache-style `access.log` and reports:
+To avoid repeating these steps by hand, I wrote a Bash script that produces a short triage report for any Apache access log, including compressed rotated logs (`.gz`).
 
-- Top requesting IP addresses (ranked by frequency)
-- Top requested files/paths (ranked by frequency)
-- Total request count
+**The report shows:**
+
+1. Total requests, unique IPs, first and last timestamp
+2. Top client IPs and top requested paths
+3. HTTP status code distribution
+4. **Possible brute force:** IPs with many `401`/`403` responses
+5. **Possible enumeration:** IPs with many `404` responses
+6. **Suspicious patterns:** SQL injection, path traversal and XSS strings
 
 ### Usage
 
 ```bash
 chmod +x scripts/analyze_logs.sh
-./scripts/analyze_logs.sh /path/to/access.log
+./scripts/analyze_logs.sh <access.log | access.log.N.gz> [TOP_N] [THRESHOLD]
 ```
 
-### Example output
+### Example: lab-style log (`sample-logs/access.log`)
 
+```text
+=== Apache Access Log Triage Report ===
+Log file:        sample-logs/access.log
+Total requests:  7
+Unique IPs:      3
+...
+--- Top 10 client IPs ---
+      4 10.9.232.111
+      2 192.168.1.20
+      1 192.168.1.21
+...
+--- Possible brute force (IPs with >= 5 responses of 401/403) ---
+None found
 ```
-=== Apache Log Analysis Report ===
-Log file: sample-logs/access.log
-Total requests: 128
 
---- Top 10 IP Addresses ---
-     14  10.9.232.111
-      9  192.168.1.20
-      ...
+### Example: attack demo log (`sample-logs/access-bruteforce-demo.log`)
 
---- Top 10 Requested Files ---
-     11  /index.html
-      7  /catsanddogs.jpg
-      ...
+```text
+$ ./scripts/analyze_logs.sh sample-logs/access-bruteforce-demo.log 5 3
+...
+--- Possible brute force (IPs with >= 3 responses of 401/403) ---
+      5  198.51.100.7
+
+--- Possible enumeration (IPs with >= 3 responses of 404) ---
+      5  203.0.113.45
+
+--- Suspicious request patterns (SQLi, path traversal, XSS) ---
+198.51.100.23 ... "GET /products.php?id=1%20UNION%20SELECT%20username,password%20FROM%20users HTTP/1.1" 500 ...
+198.51.100.23 ... "GET /download.php?file=../../../../etc/passwd HTTP/1.1" 403 ...
 ```
 
-See [`scripts/analyze_logs.sh`](scripts/analyze_logs.sh) for the implementation (built with `awk`, `sort`, and `uniq -c`).
+**How I read this output:**
+
+- `198.51.100.7` failed to log in five times and then received `200` on `/login`. This is the most urgent finding: the account may be compromised.
+- `203.0.113.45` requested many non-existent folders with the user agent `gobuster`. This is directory enumeration (reconnaissance).
+- `198.51.100.23` sent SQL injection and path traversal attempts. The `500` response to the SQLi request should be checked, because it may mean the input reached the database.
+
+> Both sample logs are synthetic. The demo log uses documentation IP ranges (`198.51.100.0/24`, `203.0.113.0/24`) and contains no real data.
 
 ---
 
-## 🧩 Key Takeaways
+## 5. Key Takeaways
 
-- Restricted `sudo`/`su`/root-SSH access is a **security feature, not an obstacle to bypass** — investigations should work within the access model they're given.
-- Log rotation artifacts (`.log.1`, `.log.N.gz`) are valuable and often-overlooked sources of forensic evidence.
-- Automating repetitive parsing tasks (`awk`/`sort`/`uniq`) turns a one-time manual investigation into a reusable analyst tool.
+- **Know where logs live:** `/var/log` on Linux, `/var/log/apache2` for Apache.
+- **Rotated logs matter:** older evidence is often in `.log.1` or `.log.N.gz`, not in the active file.
+- **Work within your access:** missing permissions are a control, not an obstacle to bypass.
+- **One log line answers who, when, what and with which result:** IP, timestamp, request, status code.
+- **Status codes are signals:** many `401`s followed by a `200` points to a possible brute force success, and many `404`s point to enumeration.
+- **Automate repeated work:** a short script makes the next investigation faster and consistent.
 
 ---
 
-## 📂 Repository Structure
+## 6. Repository Structure
 
-```
+```text
 apache-log-forensics-analysis/
 ├── README.md
+├── LICENSE
 ├── scripts/
 │   └── analyze_logs.sh
 ├── sample-logs/
-│   └── access.log            # sanitized/sample log for demoing the script
+│   ├── access.log                    # synthetic, lab-style traffic
+│   └── access-bruteforce-demo.log    # synthetic brute force, enumeration, SQLi, traversal
 └── screenshots/
     ├── 01-log-directory-structure.png
     ├── 02-permission-denied.png
     ├── 03-sudo-not-permitted.png
     ├── 04-ssh-root-denied.png
+    ├── 05-read-archived-log.png
     └── 05-evidence-found.png
 ```
 
+---
 
-
-
-
+*Lab from TryHackMe. This repository contains my own investigation notes and code.*
